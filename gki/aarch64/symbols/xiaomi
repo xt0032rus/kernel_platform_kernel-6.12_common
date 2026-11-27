@@ -76,6 +76,7 @@
   blk_crypto_register
   bsg_remove_queue
   bsg_setup_queue
+  __bsg_setup_queue
   bsg_job_done
   scsi_is_host_device
   param_set_uint_minmax
