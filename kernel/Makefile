@@ -153,8 +153,15 @@ $(obj)/config_data.gz: $(obj)/config_data FORCE
 
 filechk_cat = cat $<
 
+# Mask options forbidden by Android VINTF (FCM 202504) from IKCONFIG while
+# keeping them enabled (=y) in .config for Droidspaces and IPv6 NAT support.
+define filechk_config_data
+	sed -e 's/^CONFIG_IP6_NF_NAT=y$$/# CONFIG_IP6_NF_NAT is not set/' \
+	    -e 's/^CONFIG_SYSVIPC=y$$/# CONFIG_SYSVIPC is not set/' $<
+endef
+
 $(obj)/config_data: $(KCONFIG_CONFIG) FORCE
-	$(call filechk,cat)
+	$(call filechk,config_data)
 
 $(obj)/kheaders.o: $(obj)/kheaders_data.tar.xz
 
