@@ -172,28 +172,6 @@ static struct l2cap_chan *__l2cap_get_connect_chan_by_ident(struct l2cap_conn *c
 	return NULL;
 }
 
-/* Our connection request has been sent and is still outstanding */
-static bool l2cap_chan_connect_pending(struct l2cap_chan *chan)
-{
-	return chan->state == BT_CONNECT &&
-	       test_bit(CONF_CONNECT_PEND, &chan->conf_state);
-}
-
-/* Other channels may hold the same ident for a response they still have
- * to send, so only look at channels waiting for a connection response.
- */
-static struct l2cap_chan *__l2cap_get_connect_chan_by_ident(struct l2cap_conn *conn,
-							    u8 ident)
-{
-	struct l2cap_chan *c;
-
-	list_for_each_entry(c, &conn->chan_l, list) {
-		if (c->ident == ident && l2cap_chan_connect_pending(c))
-			return c;
-	}
-	return NULL;
-}
-
 static struct l2cap_chan *__l2cap_global_chan_by_addr(__le16 psm, bdaddr_t *src,
 						      u8 src_type)
 {
@@ -4819,10 +4797,6 @@ static int l2cap_le_connect_rsp(struct l2cap_conn *conn,
 	       dcid, mtu, mps, credits, result);
 
 	chan = __l2cap_get_connect_chan_by_ident(conn, cmd->ident);
-	if (!chan)
-		return -EBADSLT;
-
-	chan = l2cap_chan_hold_unless_zero(chan);
 	if (!chan)
 		return -EBADSLT;
 

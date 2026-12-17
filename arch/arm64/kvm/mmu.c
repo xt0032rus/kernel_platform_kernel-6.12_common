@@ -1568,7 +1568,6 @@ static int insert_ppage(struct kvm *kvm, struct kvm_pinned_page *ppage)
 		return -EEXIST;
 
 	kvm_pinned_pages_insert(ppage, &kvm->arch.pkvm.pinned_pages);
-	ppage->slot->arch.pkvm_pf_count++;
 
 	return 0;
 }
@@ -1823,7 +1822,6 @@ __pkvm_pages_to_ppages(struct kvm *kvm, struct kvm_memory_slot *memslot, gfn_t g
 		ppage->pfn = pfn;
 		ppage->ipa = ipa;
 		ppage->order = get_order(page_size);
-		ppage->slot = memslot;
 		list_add_tail(&ppage->list_node, ppages);
 		nr_ppages += 1 << ppage->order;
 
@@ -2206,7 +2204,6 @@ int __pkvm_pgtable_stage2_split(struct kvm_vcpu *vcpu, phys_addr_t ipa, size_t s
 		ppage->pfn = pfn;
 		ppage->ipa = ipa;
 		ppage->order = 0;
-		ppage->slot = memslot;
 		insert_ppage(kvm, ppage);
 
 		pfn += 1;
