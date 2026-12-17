@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0
+#include <linux/vpnhide.h>
 #include <linux/kmod.h>
 #include <linux/netdevice.h>
 #include <linux/inetdevice.h>
@@ -26,8 +27,14 @@
 
 static int dev_ifname(struct net *net, struct ifreq *ifr)
 {
+	int _ret;
 	ifr->ifr_name[IFNAMSIZ-1] = 0;
-	return netdev_get_name(net, ifr->ifr_name, ifr->ifr_ifindex);
+	_ret = netdev_get_name(net, ifr->ifr_name, ifr->ifr_ifindex);
+#ifdef CONFIG_VPNHIDE
+	if (_ret == 0 && vpnhide_should_hide_ioctl_name(ifr->ifr_name))
+		return -ENODEV;
+#endif
+	return _ret;
 }
 
 /*
@@ -66,6 +73,11 @@ int dev_ifconf(struct net *net, struct ifconf __user *uifc)
 	/* Loop over the interfaces, and write an info block for each. */
 	rtnl_lock();
 	for_each_netdev(net, dev) {
+#ifdef CONFIG_VPNHIDE
+		if (vpnhide_should_hide_ifconf(dev))
+			continue;
+#endif
+
 		if (!pos)
 			done = inet_gifconf(dev, NULL, 0, size);
 		else
@@ -142,6 +154,11 @@ static int dev_ifsioc_locked(struct net *net, struct ifreq *ifr, unsigned int cm
 
 	if (!dev)
 		return -ENODEV;
+
+#ifdef CONFIG_VPNHIDE
+	if (vpnhide_should_hide_ioctl(dev))
+		return -ENODEV;
+#endif
 
 	switch (cmd) {
 	case SIOCGIFFLAGS:	/* Get interface flags */

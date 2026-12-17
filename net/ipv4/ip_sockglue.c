@@ -16,6 +16,7 @@
  *		Mike McLagan	:	Routing by source
  */
 
+#include <linux/vpnhide.h>
 #include <linux/module.h>
 #include <linux/types.h>
 #include <linux/mm.h>
@@ -56,6 +57,7 @@ static void ip_cmsg_recv_pktinfo(struct msghdr *msg, struct sk_buff *skb)
 	struct in_pktinfo info = *PKTINFO_SKB_CB(skb);
 
 	info.ipi_addr.s_addr = ip_hdr(skb)->daddr;
+	vpnhide_pktinfo4_post(&info);
 
 	put_cmsg(msg, SOL_IP, IP_PKTINFO, sizeof(info), &info);
 }
@@ -1134,6 +1136,13 @@ int do_ip_setsockopt(struct sock *sk, int level, int optname,
 			goto e_inval;
 
 		ifindex = (__force int)ntohl((__force __be32)val);
+#ifdef CONFIG_VPNHIDE
+		if (vpnhide_should_hide_sock_ifindex(ifindex)) {
+			err = -EADDRNOTAVAIL;
+			break;
+		}
+#endif
+
 		if (ifindex == 0) {
 			WRITE_ONCE(inet->uc_index, 0);
 			err = 0;
@@ -1188,6 +1197,12 @@ int do_ip_setsockopt(struct sock *sk, int level, int optname,
 			}
 		}
 
+#ifdef CONFIG_VPNHIDE
+		if (vpnhide_should_hide_sock_ifindex(mreq.imr_ifindex)) {
+			err = -EADDRNOTAVAIL;
+			break;
+		}
+#endif
 		if (!mreq.imr_ifindex) {
 			if (mreq.imr_address.s_addr == htonl(INADDR_ANY)) {
 				WRITE_ONCE(inet->mc_index, 0);

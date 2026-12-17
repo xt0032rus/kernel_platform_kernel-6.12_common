@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
+#include <linux/vpnhide.h>
 #include <net/sock.h>
 #include <linux/ethtool_netlink.h>
 #include <linux/phy_link_topology.h>
@@ -577,6 +578,11 @@ static int ethnl_default_dumpit(struct sk_buff *skb,
 
 	rcu_read_lock();
 	for_each_netdev_dump(net, dev, ctx->pos_ifindex) {
+#ifdef CONFIG_VPNHIDE
+		if (vpnhide_should_hide_dev_hook(dev, VPNHIDE_HOOK_RTNL_FILL))
+			continue;
+#endif
+
 		dev_hold(dev);
 		rcu_read_unlock();
 

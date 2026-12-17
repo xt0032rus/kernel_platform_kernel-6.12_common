@@ -52,6 +52,7 @@
  *	Based upon Swansea University Computer Society NET3.039
  */
 
+#include <linux/vpnhide.h>
 #include <linux/bpf-cgroup.h>
 #include <linux/ethtool.h>
 #include <linux/mm.h>
@@ -70,6 +71,8 @@
 #include <linux/if_vlan.h>
 #include <linux/ptp_classify.h>
 #include <linux/init.h>
+#include <linux/in.h>
+#include <linux/in6.h>
 #include <linux/poll.h>
 #include <linux/cache.h>
 #include <linux/module.h>
@@ -1824,10 +1827,17 @@ int __sys_bind_socket(struct socket *sock, struct sockaddr_storage *address,
 
 	err = security_socket_bind(sock, (struct sockaddr *)address,
 				   addrlen);
-	if (!err)
+	if (!err) {
+#ifdef CONFIG_VPNHIDE
+		vpnhide_bind_pre(sock, (struct sockaddr *)address, addrlen);
+#endif
 		err = READ_ONCE(sock->ops)->bind(sock,
 						 (struct sockaddr *)address,
 						 addrlen);
+#ifdef CONFIG_VPNHIDE
+		vpnhide_bind_post(sock, err);
+#endif
+	}
 	return err;
 }
 
@@ -1880,6 +1890,9 @@ int __sys_listen_socket(struct socket *sock, int backlog)
 	err = security_socket_listen(sock, backlog);
 	if (!err)
 		err = READ_ONCE(sock->ops)->listen(sock, backlog);
+#ifdef CONFIG_VPNHIDE
+		vpnhide_listen_post(sock, err);
+#endif
 	return err;
 }
 
@@ -2053,6 +2066,15 @@ int __sys_connect_file(struct file *file, struct sockaddr_storage *address,
 	if (err)
 		goto out;
 
+#ifdef CONFIG_VPNHIDE
+	if ((address->ss_family == AF_INET && addrlen >= (int)sizeof(struct sockaddr_in)) ||
+	    (address->ss_family == AF_INET6 && addrlen >= (int)sizeof(struct sockaddr_in6))) {
+		err = vpnhide_connect_pre(sock, (struct sockaddr *)address, addrlen);
+		if (err)
+			goto out;
+	}
+#endif
+
 	err = READ_ONCE(sock->ops)->connect(sock, (struct sockaddr *)address,
 				addrlen, sock->file->f_flags | file_flags);
 out:
@@ -2109,6 +2131,7 @@ int __sys_getsockname(int fd, struct sockaddr __user *usockaddr,
 		return err;
 
 	/* "err" is actually length in this case */
+	vpnhide_getname_post(sock, (struct sockaddr *)&address, 0);
 	return move_addr_to_user(&address, err, usockaddr, usockaddr_len);
 }
 
@@ -2146,6 +2169,7 @@ int __sys_getpeername(int fd, struct sockaddr __user *usockaddr,
 		return err;
 
 	/* "err" is actually length in this case */
+	vpnhide_getname_post(sock, (struct sockaddr *)&address, 1);
 	return move_addr_to_user(&address, err, usockaddr, usockaddr_len);
 }
 
@@ -2292,6 +2316,13 @@ int do_sock_setsockopt(struct socket *sock, bool compat, int level,
 	if (err)
 		goto out_put;
 
+	err = vpnhide_setsockopt_sock(sock, level, optname, optval, optlen);
+	if (err) {
+		if (err > 0)
+			err = 0;
+		goto out_put;
+	}
+
 	if (!compat)
 		err = BPF_CGROUP_RUN_PROG_SETSOCKOPT(sock->sk, &level, &optname,
 						     optval, &optlen,
@@ -2394,6 +2425,7 @@ int __sys_getsockopt(int fd, int level, int optname, char __user *optval,
 {
 	struct socket *sock;
 	CLASS(fd, f)(fd);
+	int err;
 
 	if (fd_empty(f))
 		return -EBADF;
@@ -2401,8 +2433,11 @@ int __sys_getsockopt(int fd, int level, int optname, char __user *optval,
 	if (unlikely(!sock))
 		return -ENOTSOCK;
 
-	return do_sock_getsockopt(sock, in_compat_syscall(), level, optname,
+	err = do_sock_getsockopt(sock, in_compat_syscall(), level, optname,
 				 USER_SOCKPTR(optval), USER_SOCKPTR(optlen));
+	if (!err)
+		vpnhide_getsockopt_post(sock, level, optname, optval, optlen);
+	return err;
 }
 
 SYSCALL_DEFINE5(getsockopt, int, fd, int, level, int, optname,
