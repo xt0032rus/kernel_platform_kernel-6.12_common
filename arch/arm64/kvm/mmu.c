@@ -1711,7 +1711,6 @@ static int __pkvm_mem_abort_dmabuf(struct kvm_vcpu *vcpu, struct kvm_memory_slot
 		ppage->pfn = pfn;
 		ppage->ipa = gfn << PAGE_SHIFT;
 		ppage->order = 0;
-		ppage->slot = memslot;
 		list_add_tail(&ppage->list_node, ppages);
 
 		nr_ppages++;
@@ -2887,6 +2886,24 @@ void kvm_arch_commit_memory_region(struct kvm *kvm,
 	}
 }
 
+static bool pkvm_memslot_has_pinned_pages(struct kvm *kvm,
+					  const struct kvm_memory_slot *slot)
+{
+	struct rb_root_cached *root = &kvm->arch.pkvm.pinned_pages;
+	phys_addr_t start = slot->base_gfn << PAGE_SHIFT;
+	phys_addr_t end = (slot->base_gfn + slot->npages) << PAGE_SHIFT;
+	bool has_pinned;
+
+	if (!slot->npages)
+		return false;
+
+	read_lock(&kvm->mmu_lock);
+	has_pinned = kvm_pinned_pages_iter_first(root, start, end - 1);
+	read_unlock(&kvm->mmu_lock);
+
+	return has_pinned;
+}
+
 int kvm_arch_prepare_memory_region(struct kvm *kvm,
 				   const struct kvm_memory_slot *old,
 				   struct kvm_memory_slot *new,
@@ -2896,7 +2913,8 @@ int kvm_arch_prepare_memory_region(struct kvm *kvm,
 	int ret = 0;
 
 	if (is_protected_kvm_enabled()) {
-		if (old && kvm_vm_is_protected(kvm) && old->arch.pkvm_pf_count)
+		if (old && kvm_vm_is_protected(kvm) &&
+		    pkvm_memslot_has_pinned_pages(kvm, old))
 			return -EBUSY;
 
 		if (new && kvm->arch.pkvm.enabled &&

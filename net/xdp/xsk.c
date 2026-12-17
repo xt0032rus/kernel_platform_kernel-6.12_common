@@ -790,7 +790,8 @@ static struct sk_buff *xsk_build_skb(struct xdp_sock *xs,
 				csum_offset = READ_ONCE(meta->request.csum_offset);
 
 				if (unlikely(csum_start + csum_offset +
-					     sizeof(__sum16) > len)) {
+					     sizeof(__sum16) > len ||
+					     hr + csum_start >= U16_MAX)) {
 					err = -EINVAL;
 					goto free_err;
 				}
@@ -798,12 +799,6 @@ static struct sk_buff *xsk_build_skb(struct xdp_sock *xs,
 				skb->csum_start = hr + csum_start;
 				skb->csum_offset = csum_offset;
 				skb->ip_summed = CHECKSUM_PARTIAL;
-
-				if (unlikely(xs->pool->tx_sw_csum)) {
-					err = skb_checksum_help(skb);
-					if (err)
-						goto free_err;
-				}
 			}
 		}
 	}
@@ -896,6 +891,15 @@ static int __xsk_generic_xmit(struct sock *sk)
 		if (xp_mb_desc(&desc)) {
 			xs->skb = skb;
 			continue;
+		}
+
+		if (unlikely(xs->pool->tx_sw_csum &&
+			     skb->ip_summed == CHECKSUM_PARTIAL)) {
+			err = skb_checksum_help(skb);
+			if (unlikely(err)) {
+				xsk_drop_skb(skb);
+				goto out;
+			}
 		}
 
 		err = __dev_direct_xmit(skb, xs->queue_id);

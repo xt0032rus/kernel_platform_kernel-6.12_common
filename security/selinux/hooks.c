@@ -252,6 +252,8 @@ static void __ad_net_init(struct common_audit_data *ad,
 	net->netif = ifindex;
 	net->sk = sk;
 	net->family = family;
+	net->sport = 0;
+	net->dport = 0;
 }
 
 static void ad_net_init_from_sk(struct common_audit_data *ad,
@@ -3868,6 +3870,7 @@ static int selinux_mmap_file(struct file *file,
 			     unsigned long reqprot __always_unused,
 			     unsigned long prot, unsigned long flags)
 {
+	const unsigned long map_type = (flags & MAP_TYPE);
 	struct common_audit_data ad;
 	int rc;
 
@@ -3881,7 +3884,8 @@ static int selinux_mmap_file(struct file *file,
 	}
 
 	return file_map_prot_check(file, prot,
-				   (flags & MAP_TYPE) == MAP_SHARED);
+				   map_type == MAP_SHARED ||
+				   map_type == MAP_SHARED_VALIDATE);
 }
 
 static int selinux_file_mprotect(struct vm_area_struct *vma,

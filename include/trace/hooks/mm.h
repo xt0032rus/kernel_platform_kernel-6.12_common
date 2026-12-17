@@ -276,6 +276,9 @@ DECLARE_HOOK(android_vh_process_madvise,
 DECLARE_HOOK(android_vh_count_workingset_refault,
 	TP_PROTO(struct folio *folio),
 	TP_ARGS(folio));
+DECLARE_HOOK(android_vh_workingset_memcg_refault_skip_account,
+	TP_PROTO(struct folio *folio, struct lruvec *lruvec, bool *skip),
+	TP_ARGS(folio, lruvec, skip));
 DECLARE_HOOK(android_vh_ra_tuning_max_page,
 	TP_PROTO(struct readahead_control *ractl, unsigned long *max_page),
 	TP_ARGS(ractl, max_page));
@@ -670,6 +673,10 @@ DECLARE_RESTRICTED_HOOK(android_rvh_swap_read_folio_bdev_sync,
 	TP_PROTO(struct block_device *bdev, sector_t sector,
 		struct page *page, bool *read),
 	TP_ARGS(bdev, sector, page, read), 4);
+DECLARE_RESTRICTED_HOOK(android_rvh_swap_writepage_bdev_sync,
+	TP_PROTO(struct block_device *bdev, sector_t sector,
+		struct page *page, bool *written),
+	TP_ARGS(bdev, sector, page, written), 4);
 DECLARE_HOOK(android_vh_mmap_region,
 	TP_PROTO(struct vm_area_struct *vma, unsigned long addr),
 	TP_ARGS(vma, addr));
@@ -894,6 +901,10 @@ DECLARE_HOOK(android_vh_override_exec_folio_order,
 DECLARE_HOOK(android_vh_unlock_mmap_bypass,
 	TP_PROTO(struct vm_fault *vmf, struct file *fpin, bool *bypass),
 	TP_ARGS(vmf, fpin, bypass));
+struct shrink_control;
+DECLARE_HOOK(android_vh_count_shadow_nodes,
+	TP_PROTO(struct shrink_control *sc, unsigned long *pages),
+	TP_ARGS(sc, pages));
 #endif /* _TRACE_HOOK_MM_H */
 
 /* This part must be outside protection */
