@@ -258,7 +258,6 @@ struct kvm_s2_mmu {
 };
 
 struct kvm_arch_memory_slot {
-	u64 pkvm_pf_count;
 };
 
 /**
