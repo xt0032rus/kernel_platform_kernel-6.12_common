@@ -63,6 +63,7 @@ static struct sym_entry **table;
 static unsigned int table_size, table_cnt;
 static int all_symbols;
 static int absolute_percpu;
+static int ksu_susfs_symbol_hide;
 
 static int token_profit[0x10000];
 
@@ -73,7 +74,7 @@ static unsigned char best_table_len[256];
 
 static void usage(void)
 {
-	fprintf(stderr, "Usage: kallsyms [--all-symbols] [--absolute-percpu] in.map > out.S\n");
+	fprintf(stderr, "Usage: kallsyms [--all-symbols] [--absolute-percpu] [--ksu-susfs-symbol-hide] in.map > out.S\n");
 	exit(1);
 }
 
@@ -82,8 +83,49 @@ static char *sym_name(const struct sym_entry *s)
 	return (char *)s->sym + 1;
 }
 
+static bool is_ksu_susfs_symbol(const char *name)
+{
+	static const char * const prefixes[] = {
+		"ksu_", "__ksu_", "susfs_", "__susfs_",
+		"__initcall__kmod_kernelsu_", "__initcall__kmod_susfs_",
+		"__param_allow_shell", "__param_block_modules",
+		"__param_force_feature", "__param_norc", "__param_preinit",
+		"__param_str_allow_shell", "__param_str_block_modules",
+		"__param_str_force_feature", "__param_str_norc",
+		"__param_str_preinit",
+	};
+	static const char * const ksu_kcfi_names[] = {
+		"allowed_for_su", "always_allow", "apply_kernelsu_rules",
+		"escape_to_root_for_adb_root", "getenforce", "is_ksu_domain",
+		"only_manager", "only_root", "require_load_policy_perm",
+		"setup_ksu_cred",
+	};
+	const char *kcfi_name;
+	unsigned int i;
+
+	for (i = 0; i < ARRAY_SIZE(prefixes); i++) {
+		if (!strncmp(name, prefixes[i], strlen(prefixes[i])))
+			return true;
+	}
+
+	if (!strncmp(name, "__kcfi_typeid_", 14)) {
+		kcfi_name = name + 14;
+		if (strstr(kcfi_name, "ksu") || strstr(kcfi_name, "susfs"))
+			return true;
+		for (i = 0; i < ARRAY_SIZE(ksu_kcfi_names); i++) {
+			if (!strcmp(kcfi_name, ksu_kcfi_names[i]))
+				return true;
+		}
+	}
+
+	return false;
+}
+
 static bool is_ignored_symbol(const char *name, char type)
 {
+	if (ksu_susfs_symbol_hide && is_ksu_susfs_symbol(name))
+		return true;
+
 	if (type == 'u' || type == 'n')
 		return true;
 
@@ -763,6 +805,7 @@ int main(int argc, char **argv)
 		static const struct option long_options[] = {
 			{"all-symbols",     no_argument, &all_symbols,     1},
 			{"absolute-percpu", no_argument, &absolute_percpu, 1},
+			{"ksu-susfs-symbol-hide", no_argument, &ksu_susfs_symbol_hide, 1},
 			{},
 		};
 
